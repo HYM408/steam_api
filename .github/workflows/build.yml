@@ -1,0 +1,75 @@
+name: Build Steam API
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake (Win32 Release)
+        run: cmake -B build_x86_release -A Win32 -DCMAKE_BUILD_TYPE=Release
+      - name: Build (Win32 Release)
+        run: cmake --build build_x86_release --config Release
+      - name: Configure CMake (x64 Release)
+        run: cmake -B build_x64_release -A x64 -DCMAKE_BUILD_TYPE=Release
+      - name: Build (x64 Release)
+        run: cmake --build build_x64_release --config Release
+
+      - name: Configure CMake (Win32 Debug)
+        run: cmake -B build_x86_debug -A Win32 -DCMAKE_BUILD_TYPE=Debug
+      - name: Build (Win32 Debug)
+        run: cmake --build build_x86_debug --config Debug
+      - name: Configure CMake (x64 Debug)
+        run: cmake -B build_x64_debug -A x64 -DCMAKE_BUILD_TYPE=Debug
+      - name: Build (x64 Debug)
+        run: cmake --build build_x64_debug --config Debug
+
+      - name: Package Release DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package_release
+          Copy-Item build_x86_release/Release/*.dll package_release/
+          Copy-Item build_x64_release/Release/*.dll package_release/
+          Compress-Archive -Path package_release/* -DestinationPath steam_api_release.zip
+
+      - name: Package Debug DLLs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package_debug
+          Copy-Item build_x86_debug/Debug/*.dll package_debug/
+          Copy-Item build_x64_debug/Debug/*.dll package_debug/
+          Compress-Archive -Path package_debug/* -DestinationPath steam_api_debug.zip
+
+      - name: Upload Artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: steam_api_all_builds
+          path: |
+            steam_api_release.zip
+            steam_api_debug.zip
+
+      - name: Upload to Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: latest
+          files: |
+            steam_api_release.zip
+            steam_api_debug.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
